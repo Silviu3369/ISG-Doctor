@@ -1,0 +1,18 @@
+## .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+_ReSharper*/
+*.DotSettings.user
+artifacts/
+publish/
+*.binlog
+
+## Rider
+.idea/
+
+## OS
+Thumbs.db
+.DS_Store

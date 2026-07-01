@@ -1,0 +1,180 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Neon glow — kept gentle now (the brand + gauge only). Toned way down. -->
+    <DropShadowEffect x:Key="AccentGlow" Color="#2EE6A6" BlurRadius="9" ShadowDepth="0" Opacity="0.30" />
+    <DropShadowEffect x:Key="AccentGlowSoft" Color="#2EE6A6" BlurRadius="7" ShadowDepth="0" Opacity="0.20" />
+
+    <!-- Depth shadow that makes the 3D "console keys" sit above the surface -->
+    <DropShadowEffect x:Key="KeyShadow" Color="#000000" BlurRadius="6" ShadowDepth="2" Direction="270" Opacity="0.5" />
+
+    <!-- Faint CRT scanline overlay (tiled, drawn over everything, non-interactive) -->
+    <DrawingBrush x:Key="Scanlines" TileMode="Tile"
+                  Viewport="0,0,3,3" ViewportUnits="Absolute" Stretch="None">
+        <DrawingBrush.Drawing>
+            <GeometryDrawing Brush="#0EFFFFFF">
+                <GeometryDrawing.Geometry>
+                    <RectangleGeometry Rect="0,0,3,1" />
+                </GeometryDrawing.Geometry>
+            </GeometryDrawing>
+        </DrawingBrush.Drawing>
+    </DrawingBrush>
+
+    <!-- Sidebar navigation "tab" — active state set by the consumer via a DataTrigger -->
+    <Style x:Key="NavTabBase" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource TextCaption}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Padding" Value="14,10" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="bd" Background="{TemplateBinding Background}"
+                            Padding="{TemplateBinding Padding}" CornerRadius="4" SnapsToDevicePixels="True">
+                        <ContentPresenter VerticalAlignment="Center"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{StaticResource Hover}" />
+                            <Setter Property="Foreground" Value="{StaticResource TextBody}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Default TextBlock: body text in the mono UI font -->
+    <Style TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource TextBody}" />
+        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
+    </Style>
+
+    <!-- Primary 3D "console key" (accent green) — default style, no key -->
+    <Style TargetType="Button">
+        <Setter Property="Foreground" Value="#06231A" />
+        <Setter Property="Background" Value="{StaticResource PrimaryFill}" />
+        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="18,9" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="bd" CornerRadius="6" Background="{TemplateBinding Background}"
+                            BorderThickness="1" BorderBrush="#0E5C42"
+                            Effect="{StaticResource KeyShadow}" SnapsToDevicePixels="True">
+                        <Grid>
+                            <Border x:Name="gloss" CornerRadius="5" Margin="1" Background="{StaticResource ButtonGloss}" />
+                            <ContentPresenter x:Name="cp" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{StaticResource PrimaryFillHover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{StaticResource PrimaryFillPressed}" />
+                            <Setter TargetName="bd" Property="Effect" Value="{x:Null}" />
+                            <Setter TargetName="gloss" Property="Opacity" Value="0" />
+                            <Setter TargetName="cp" Property="RenderTransform">
+                                <Setter.Value>
+                                    <TranslateTransform Y="1" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="bd" Property="Background" Value="{StaticResource BorderMedium}" />
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource BorderMedium}" />
+                            <Setter TargetName="bd" Property="Effect" Value="{x:Null}" />
+                            <Setter TargetName="gloss" Property="Visibility" Value="Collapsed" />
+                            <Setter Property="Foreground" Value="{StaticResource TextCaption}" />
+                            <Setter Property="Cursor" Value="Arrow" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Secondary 3D "console key" (dark graphite) — raised, neon outline on hover -->
+    <Style x:Key="GhostButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Foreground" Value="{StaticResource TextBody}" />
+        <Setter Property="Background" Value="{StaticResource KeyFill}" />
+        <Setter Property="Padding" Value="16,8" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="bd" CornerRadius="6" Background="{TemplateBinding Background}"
+                            BorderThickness="1" BorderBrush="{StaticResource BorderMedium}"
+                            Effect="{StaticResource KeyShadow}" SnapsToDevicePixels="True">
+                        <Grid>
+                            <Border x:Name="gloss" CornerRadius="5" Margin="1" Opacity="0.45"
+                                    Background="{StaticResource ButtonGloss}" />
+                            <ContentPresenter x:Name="cp" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{StaticResource KeyFillHover}" />
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource Accent}" />
+                            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{StaticResource KeyFillPressed}" />
+                            <Setter TargetName="bd" Property="Effect" Value="{x:Null}" />
+                            <Setter TargetName="gloss" Property="Opacity" Value="0" />
+                            <Setter TargetName="cp" Property="RenderTransform">
+                                <Setter.Value>
+                                    <TranslateTransform Y="1" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{StaticResource TextCaption}" />
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource BorderLight}" />
+                            <Setter TargetName="bd" Property="Effect" Value="{x:Null}" />
+                            <Setter TargetName="gloss" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Slim dark scrollbar -->
+    <Style TargetType="ScrollBar">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Width" Value="10" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Grid Background="Transparent">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border CornerRadius="5" Background="{StaticResource BorderMedium}" />
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>
