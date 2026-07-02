@@ -1,71 +1,75 @@
 # ISG-Doctor
 
-A professional, open-source **Windows PC diagnostics & repair** tool with a
-dark "hacking console" interface. Built in **WPF / .NET 10** (C#).
+A Windows PC **diagnostics and repair** desktop application for Windows 10/11,
+built with **WPF on .NET 10** (C#). It runs a suite of read-only system checks,
+computes an overall health score, and provides a separate, explicitly confirmed
+repair module for the most common problems it detects.
 
-> Status: **v1.0.** Ten read-only diagnostic checks with auto-detection, a gated
-> repair module of seven real fixes, a live console, a circular health gauge,
-> Auto-Fix of recommended repairs, and HTML report export.
+> Status: **v1.0.1** — ten diagnostic checks with automatic problem detection,
+> seven gated repairs with one-click Auto-Fix, a live operation console, a
+> health gauge, HTML report export, and a `powercfg` battery report.
 
-## What it does
+## Features
 
-ISG-Doctor is split into two clearly separated parts:
+**Diagnostics (strictly read-only)** — each category is reported as
+`OK` / `WARN` / `PROBLEM` with details:
 
-1. **Diagnostics (read-only).** Scans the machine and reports each category as
-   `OK` / `WARN` / `PROBLEM` with details — system info, disk + SMART health,
-   Windows integrity (SFC/DISM), Event Log, security (Defender/firewall/
-   BitLocker/UAC/TPM), battery wear, drivers. Nothing is modified.
-2. **Repair (write — gated).** Optional, explicit actions that *change* the
-   system (DISM RestoreHealth, `sfc /scannow`, cleanup). Kept architecturally
-   separate from diagnostics (`IRepairAction` vs `IDiagnosticCheck`) and always
-   confirmed by the user before running.
+| Category | What is checked |
+|---|---|
+| System | model, CPU, RAM, BIOS, uptime |
+| Windows | component-store integrity (DISM CheckHealth), pending reboot, last installed update |
+| Disk | free space per volume, drive health, S.M.A.R.T. (temperature, wear, uncorrected errors) |
+| Performance | memory pressure, top processes, startup programs, stopped automatic services |
+| Security | Defender, firewall profiles, BitLocker, UAC, TPM |
+| Network | active adapters, internet reachability, DNS resolution |
+| Devices | devices reporting Device Manager error codes |
+| Battery | wear level (design vs. full-charge capacity) |
+| Event Log | error rate in the System and Application logs (7 days) |
+| Cleanup | temp folders, update cache, Recycle Bin, WinSxS analysis |
 
-The two paths never mix: the read engine can never accidentally write.
+**Repairs (write path — always confirmed)** — DISM RestoreHealth, SFC ScanNow,
+WinSxS component cleanup, temp-file cleanup, DNS cache flush, Winsock reset, and
+Windows Update cache reset. Each repair requires explicit confirmation, streams
+its output live to the console, and defers safely when a pending reboot would
+prevent DISM servicing from completing. Findings from a scan automatically flag
+the matching repairs, and **Auto-Fix** runs every recommended repair in order.
 
-## Architecture
-
-Layered solution, MVVM + dependency injection, fully async and cancellable.
-
-```
-src/
-  ISGDoctor.Core/          Pure domain — models, abstractions, the scan runner.
-                           Zero dependencies on UI or I/O. Unit-testable.
-  ISGDoctor.Diagnostics/   Data-access — WMI/CIM queries + a process runner for
-                           sfc/dism/powercfg. One small class per check.
-  ISGDoctor.App/           WPF UI — DI composition, MVVM view models, the dark
-                           console theme, MainWindow.
-  ISGDoctor.Core.Tests/    xUnit tests for the pure domain (health score, runner).
-```
-
-Key principles (see the code comments): `Core` has no outward dependencies; every
-check returns a degraded result instead of throwing; every long operation honors
-a `CancellationToken`; the UI streams results and a live console log as the scan
-runs.
+The diagnostic (read) and repair (write) paths are architecturally separated —
+a scan can never modify the system.
 
 ## Requirements
 
-- Windows 10 (2004+) or Windows 11
-- .NET 10 SDK (+ the Windows Desktop runtime)
-- Runs **elevated** — the manifest requests administrator (SFC/DISM/BitLocker/
-  battery need it). One UAC prompt at launch.
+- Windows 10 (version 2004 or later) or Windows 11
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (to build);
+  the published self-contained executable has no runtime prerequisite
+- Administrator rights at run time — the application manifest requests
+  elevation because SFC, DISM, BitLocker, and battery data require it
+  (one UAC prompt at launch)
 
-## Build & run
-
-```powershell
-# from the repo root
-dotnet build ISG-Doctor.sln -c Debug
-dotnet run --project src/ISGDoctor.App/ISGDoctor.App.csproj
-```
-
-Or open `ISG-Doctor.sln` in Visual Studio 2022 (17.8+) and press F5.
-
-### Test
+## Build from source
 
 ```powershell
+# 1. Clone
+git clone https://github.com/Silviu3369/ISG-Doctor.git
+cd ISG-Doctor
+
+# 2. Build (Release)
+dotnet build ISG-Doctor.sln -c Release
+
+# 3. Run the tests
 dotnet test
+
+# 4. Run the app (triggers a UAC elevation prompt)
+dotnet run --project src/ISGDoctor.App/ISGDoctor.App.csproj -c Release
 ```
 
-### Publish a single self-contained .exe
+Alternatively, open `ISG-Doctor.sln` in Visual Studio 2022 (17.12 or later,
+with the ".NET desktop development" workload) and press **F5**.
+
+### Publish a distributable executable
+
+Self-contained single file (no .NET installation required on the target
+machine):
 
 ```powershell
 dotnet publish src/ISGDoctor.App/ISGDoctor.App.csproj -c Release `
@@ -73,34 +77,54 @@ dotnet publish src/ISGDoctor.App/ISGDoctor.App.csproj -c Release `
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-> **Smart App Control note.** On Windows 11 with Smart App Control enabled, ship the
-> **unsigned** self-contained single-file build — SAC clears it via cloud reputation.
-> Signing it with a self-signed / non-reputable certificate makes SAC *block* it, and
-> a framework-dependent build is blocked on the managed DLL load. No per-app allow
-> list exists for SAC; a reputable (paid) certificate or turning SAC off are the only
-> "signed" paths.
+Output: `src/ISGDoctor.App/bin/Release/net10.0-windows/win-x64/publish/ISG-Doctor.exe`
+
+> **Note — Windows 11 Smart App Control.** On systems with Smart App Control
+> enabled, approval of an unsigned executable is decided per file hash by the
+> Microsoft cloud and may initially be denied for a freshly built binary.
+> Do not sign the executable with a self-signed certificate — an untrusted
+> signature is rejected more aggressively than no signature. A certificate with
+> established reputation, or disabling Smart App Control, are the only
+> guaranteed paths; an unsigned build is typically accepted once the hash has
+> gained reputation.
+
+## Architecture
+
+Layered solution — MVVM with dependency injection, fully asynchronous and
+cancellable:
+
+```
+src/
+  ISGDoctor.Core/          Pure domain: models, abstractions, scan runner,
+                           health score. No UI or I/O dependencies.
+  ISGDoctor.Diagnostics/   Data access: WMI/CIM queries, registry reads, and a
+                           process runner for dism/sfc/netsh/powercfg.
+                           One class per check and per repair.
+  ISGDoctor.App/           WPF UI: DI composition, view models, theming.
+  ISGDoctor.Core.Tests/    xUnit tests (domain logic + DISM verdict parsing).
+```
+
+Design principles:
+
+- The read path (`IDiagnosticCheck`) and the write path (`IRepairAction`) are
+  separate contracts; they meet only through shared repair identifiers.
+- Every check returns a degraded result instead of throwing, so one failing
+  check never aborts a scan.
+- Every long operation honors a `CancellationToken`, and external tools run
+  under a timeout so a hung process cannot stall a scan.
+- Results and log lines stream to the UI as they are produced.
+
+See [progress.md](progress.md) for the change log and verification records.
 
 ## Roadmap
 
-- [x] Diagnostic checks: System, Windows health (DISM CheckHealth + pending
-      reboot), Disk + SMART, Performance, Security, Network, Devices, Battery,
-      Event Log, Cleanup.
-- [x] Repair module (`IRepairAction`): DISM RestoreHealth, `sfc /scannow`,
-      WinSxS component cleanup, Clear Temp, Flush DNS, Reset Winsock, Reset
-      Update Cache — each gated + confirmed, streamed live to the console.
-- [x] Auto-detection: each finding flags the matching repair; **Auto-Fix** runs
-      all recommended repairs in order.
-- [x] Circular health gauge (0–100 score + verdict).
-- [x] Export report to HTML + a `powercfg` battery report.
-- [x] Reboot-aware repairs (DISM servicing defers while a restart is pending).
-- [x] xUnit tests for the Core domain.
-- [ ] Export report to PDF.
-- [ ] Scan history (per-user, under `%LocalAppData%`).
-- [ ] Reputable code signing.
+- [ ] PDF report export
+- [ ] Scan history (per user, under `%LocalAppData%`)
+- [ ] Code signing with an established certificate
 
 ## Author
 
-**Ionel Silviu Ghimpău** — ISG.
+**Ionel Silviu Ghimpău** — ISG
 
 ## License
 
