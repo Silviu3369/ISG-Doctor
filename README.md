@@ -10,10 +10,7 @@ repair module for the most common problems it detects.
 > health gauge, HTML report export, and a `powercfg` battery report.
 
 ## Download
-
-[![Release](https://img.shields.io/github/v/release/Silviu3369/ISG-Doctor?label=release&color=2ee6a6)](https://github.com/Silviu3369/ISG-Doctor/releases/latest)
-
-### ⬇ [Download ISG-Doctor.exe](https://github.com/Silviu3369/ISG-Doctor/releases/latest/download/ISG-Doctor.exe)
+### [Download ISG-Doctor.exe](https://github.com/Silviu3369/ISG-Doctor/releases/latest/download/ISG-Doctor.exe)
 
 Single portable executable (~135 MB) — fully self-contained, **no .NET
 installation required**. Just download and run.
