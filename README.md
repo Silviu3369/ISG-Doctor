@@ -11,7 +11,7 @@ repair module for the most common problems it detects.
 
 ## Download
 
-[![Latest release](https://img.shields.io/github/v/release/Silviu3369/ISG-Doctor?label=latest%20release)](https://github.com/Silviu3369/ISG-Doctor/releases/latest)
+[![Release](https://img.shields.io/github/v/release/Silviu3369/ISG-Doctor?label=release&color=2ee6a6)](https://github.com/Silviu3369/ISG-Doctor/releases/latest)
 
 ### ⬇ [Download ISG-Doctor.exe](https://github.com/Silviu3369/ISG-Doctor/releases/latest/download/ISG-Doctor.exe)
 
