@@ -42,6 +42,14 @@ public sealed class WindowsHealthCheck : IDiagnosticCheck
             {
                 items.Add(new("Component store", "No corruption detected", CheckStatus.Ok));
             }
+            // "not repairable" contains the substring "repairable", so the negative
+            // verdict MUST be tested first or it would be misreported as fixable.
+            else if (o.Contains("not repairable") || o.Contains("cannot be repaired"))
+            {
+                items.Add(new("Component store", "Corruption — not repairable online", CheckStatus.Problem));
+                worst = CheckStatus.Problem;
+                recommend.Add(RepairIds.SfcScanNow);
+            }
             else if (o.Contains("repairable"))
             {
                 items.Add(new("Component store", "Corruption detected — repairable", CheckStatus.Problem));
@@ -49,12 +57,6 @@ public sealed class WindowsHealthCheck : IDiagnosticCheck
                 recommend.Add(RepairIds.DismRestoreHealth);
                 recommend.Add(RepairIds.SfcScanNow);
                 log.Report("    [!] component store is repairable — RestoreHealth recommended");
-            }
-            else if (o.Contains("not repairable") || o.Contains("cannot be repaired"))
-            {
-                items.Add(new("Component store", "Corruption — not repairable online", CheckStatus.Problem));
-                worst = CheckStatus.Problem;
-                recommend.Add(RepairIds.SfcScanNow);
             }
             else
             {

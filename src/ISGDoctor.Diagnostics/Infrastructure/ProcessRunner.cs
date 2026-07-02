@@ -29,10 +29,13 @@ public sealed class ProcessRunner : IProcessRunner
         };
 
         var sb = new StringBuilder();
+        var sbLock = new object();
         void OnData(string? data)
         {
             if (data is null) return;
-            sb.AppendLine(data);
+            // stdout and stderr callbacks arrive on different threadpool threads;
+            // StringBuilder is not thread-safe, so serialize the appends.
+            lock (sbLock) sb.AppendLine(data);
             if (onLine is null || string.IsNullOrWhiteSpace(data)) return;
 
             var t = data.Trim();
@@ -63,14 +66,20 @@ public sealed class ProcessRunner : IProcessRunner
         try
         {
             await process.WaitForExitAsync(linked.Token).ConfigureAwait(false);
+            // WaitForExitAsync doesn't guarantee the async output handlers have
+            // drained; only the sync parameterless WaitForExit does. Without this,
+            // the final lines (e.g. DISM's "completed successfully") can be lost
+            // and a successful repair would be misreported as failed.
+            process.WaitForExit();
         }
         catch (OperationCanceledException)
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { /* best effort */ }
+            try { process.WaitForExit(1500); } catch { /* draining is best effort here */ }
             if (ct.IsCancellationRequested) throw;                 // genuine user cancel
-            return new ProcessResult(-2, sb + "\n[operation timed out]"); // timeout → degrade
+            lock (sbLock) return new ProcessResult(-2, sb + "\n[operation timed out]"); // timeout → degrade
         }
 
-        return new ProcessResult(process.ExitCode, sb.ToString());
+        lock (sbLock) return new ProcessResult(process.ExitCode, sb.ToString());
     }
 }

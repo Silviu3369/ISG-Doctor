@@ -59,7 +59,17 @@ public sealed class NetworkCheck : IDiagnosticCheck
             var dnsOk = false;
             var resolve = System.Net.Dns.GetHostAddressesAsync("www.microsoft.com");
             if (await Task.WhenAny(resolve, Task.Delay(3000, ct)).ConfigureAwait(false) == resolve)
-                dnsOk = resolve.Status == TaskStatus.RanToCompletion && resolve.Result.Length > 0;
+            {
+                try { dnsOk = (await resolve.ConfigureAwait(false)).Length > 0; }
+                catch { dnsOk = false; } // resolution failed — observed, not just inferred
+            }
+            else
+            {
+                // Timed out: if the lookup later faults, observe it so it never
+                // surfaces as an UnobservedTaskException.
+                _ = resolve.ContinueWith(t => _ = t.Exception,
+                    TaskContinuationOptions.OnlyOnFaulted);
+            }
 
             items.Add(new("DNS resolution", dnsOk ? "OK" : "Failed",
                 dnsOk ? CheckStatus.Ok : CheckStatus.Warning));

@@ -255,7 +255,7 @@ public sealed class MainViewModel : ObservableObject
             Results.Add(new CheckCardViewModel(r));
             if (_categoryByName.TryGetValue(r.Category, out var cat)) cat.Status = r.Status;
         });
-        var onLog = new Progress<string>(line => Log.Add(line));
+        var onLog = new Progress<string>(line => AppendLog(line));
         var onProgress = new Progress<double>(p => Progress = p * 100);
 
         try
@@ -263,8 +263,8 @@ public sealed class MainViewModel : ObservableObject
             await _runner.RunAllAsync(onResult, onLog, onProgress, _cts.Token);
             FinishScan();
         }
-        catch (OperationCanceledException) { Log.Add("=== Scan cancelled ==="); }
-        catch (Exception ex) { Log.Add($"=== Scan failed: {ex.Message} ==="); }
+        catch (OperationCanceledException) { AppendLog("=== Scan cancelled ==="); }
+        catch (Exception ex) { AppendLog($"=== Scan failed: {ex.Message} ==="); }
         finally
         {
             IsRunning = false;
@@ -290,9 +290,9 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(RecommendationText));
         ExportCommand.RaiseCanExecuteChanged();
 
-        Log.Add($"=== Health score: {HealthScore}/100 ({HealthVerdict}) ===");
+        AppendLog($"=== Health score: {HealthScore}/100 ({HealthVerdict}) ===");
         if (HasRecommendations)
-            Log.Add($"=== {recommended.Count} fix(es) recommended — open REPAIR or click AUTO-FIX ===");
+            AppendLog($"=== {recommended.Count} fix(es) recommended — open REPAIR or click AUTO-FIX ===");
     }
 
     // ============================ REPAIRS ============================
@@ -312,7 +312,7 @@ public sealed class MainViewModel : ObservableObject
         var todo = Repairs.Where(r => r.IsRecommended && r.Status != RepairStatus.Done).ToList();
         if (todo.Count == 0)
         {
-            Log.Add("=== Nothing to auto-fix. Run a scan first. ===");
+            AppendLog("=== Nothing to auto-fix. Run a scan first. ===");
             return;
         }
 
@@ -325,47 +325,68 @@ public sealed class MainViewModel : ObservableObject
                 return;
         }
 
-        Log.Add("=== AUTO-FIX started ===");
-        foreach (var vm in todo)
+        AppendLog("=== AUTO-FIX started ===");
+        // Hold the busy flag across the WHOLE loop: if each repair toggled it,
+        // there would be a window between two repairs where the scan / other
+        // repair buttons re-enable and the user could start concurrent work.
+        IsRepairBusy = true;
+        try
         {
-            await ExecuteRepairAsync(vm);
+            foreach (var vm in todo)
+            {
+                var completed = await ExecuteRepairAsync(vm, manageBusy: false);
+                if (!completed)
+                {
+                    AppendLog("=== AUTO-FIX stopped (cancelled) ===");
+                    return;
+                }
+            }
         }
-        Log.Add("=== AUTO-FIX complete — re-run a scan to verify ===");
+        finally
+        {
+            IsRepairBusy = false;
+        }
+        AppendLog("=== AUTO-FIX complete — re-run a scan to verify ===");
     }
 
-    private async Task ExecuteRepairAsync(RepairToolViewModel vm)
+    /// <summary>Runs one repair. Returns false when the user cancelled it, so a
+    /// surrounding Auto-Fix loop stops instead of marching on to the next fix.</summary>
+    private async Task<bool> ExecuteRepairAsync(RepairToolViewModel vm, bool manageBusy = true)
     {
-        IsRepairBusy = true;
+        if (manageBusy) IsRepairBusy = true;
         vm.Status = RepairStatus.Running;
         vm.ResultSummary = string.Empty;
-        Log.Add($"=== REPAIR: {vm.Title} ===");
+        AppendLog($"=== REPAIR: {vm.Title} ===");
 
-        var onLog = new Progress<string>(l => Log.Add(l));
+        var onLog = new Progress<string>(l => AppendLog(l));
         _repairCts = new CancellationTokenSource();
         try
         {
             var result = await vm.Action.RunAsync(onLog, _repairCts.Token);
             vm.Status = result.Succeeded ? RepairStatus.Done : RepairStatus.Failed;
             vm.ResultSummary = result.Summary;
-            Log.Add($"[{(result.Succeeded ? "OK" : "!!")}] {vm.Title}: {result.Summary}");
+            AppendLog($"[{(result.Succeeded ? "OK" : "!!")}] {vm.Title}: {result.Summary}");
+            return true;
         }
         catch (OperationCanceledException)
         {
             vm.Status = RepairStatus.Idle;
             vm.ResultSummary = "Cancelled.";
-            Log.Add("[!] Repair cancelled.");
+            AppendLog("[!] Repair cancelled.");
+            return false;
         }
         catch (Exception ex)
         {
             vm.Status = RepairStatus.Failed;
             vm.ResultSummary = ex.Message;
-            Log.Add($"[!!] {vm.Title} failed: {ex.Message}");
+            AppendLog($"[!!] {vm.Title} failed: {ex.Message}");
+            return true;
         }
         finally
         {
             _repairCts?.Dispose();
             _repairCts = null;
-            IsRepairBusy = false;
+            if (manageBusy) IsRepairBusy = false;
         }
     }
 
@@ -375,12 +396,12 @@ public sealed class MainViewModel : ObservableObject
         try
         {
             var path = _exporter.Export(_lastResults, HealthScore);
-            Log.Add($"=== Report exported: {path} ===");
+            AppendLog($"=== Report exported: {path} ===");
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
-            Log.Add($"=== Export failed: {ex.Message} ===");
+            AppendLog($"=== Export failed: {ex.Message} ===");
         }
         return Task.CompletedTask;
     }
@@ -396,27 +417,38 @@ public sealed class MainViewModel : ObservableObject
             Directory.CreateDirectory(dir);
             var path = Path.Combine(dir, $"battery-{DateTime.Now:yyyyMMdd-HHmmss}.html");
 
-            Log.Add("=== Generating battery report (powercfg /batteryreport) ===");
-            var onLog = new Progress<string>(l => Log.Add(l));
+            AppendLog("=== Generating battery report (powercfg /batteryreport) ===");
+            var onLog = new Progress<string>(l => AppendLog(l));
             await _proc.RunAsync("powercfg.exe", $"/batteryreport /output \"{path}\"", onLog, CancellationToken.None);
 
             if (File.Exists(path))
             {
-                Log.Add($"=== Battery report saved: {path} ===");
+                AppendLog($"=== Battery report saved: {path} ===");
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
             }
             else
             {
-                Log.Add("=== No battery report produced (desktop system, or no battery) ===");
+                AppendLog("=== No battery report produced (desktop system, or no battery) ===");
             }
         }
         catch (Exception ex)
         {
-            Log.Add($"=== Battery report failed: {ex.Message} ===");
+            AppendLog($"=== Battery report failed: {ex.Message} ===");
         }
     }
 
     // ============================ MISC ============================
+
+    /// <summary>All console lines go through here so the collection stays bounded.
+    /// A long SFC/DISM run streams hundreds of lines; each one is a live TextBlock
+    /// in a non-virtualizing ItemsControl, so an uncapped log is a memory leak.</summary>
+    private const int MaxLogLines = 600;
+    private void AppendLog(string line)
+    {
+        Log.Add(line);
+        while (Log.Count > MaxLogLines) Log.RemoveAt(0);
+    }
+
     private void Cancel()
     {
         try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
@@ -425,12 +457,12 @@ public sealed class MainViewModel : ObservableObject
 
     private void PrintBanner()
     {
-        Log.Add("ISG//DOCTOR  ::  system diagnostics & repair console   v1.0");
-        Log.Add("------------------------------------------------------------");
-        Log.Add("> booting diagnostic subsystems ............ ok");
-        Log.Add("> loading WMI / CIM providers .............. ok");
-        Log.Add("> elevation token ......................... ADMIN");
-        Log.Add("> repair engine armed (gated) ............. ok");
-        Log.Add("[ ready ]  RUN SCAN to probe the machine.  >_");
+        AppendLog("ISG//DOCTOR  ::  system diagnostics & repair console   v1.0");
+        AppendLog("------------------------------------------------------------");
+        AppendLog("> booting diagnostic subsystems ............ ok");
+        AppendLog("> loading WMI / CIM providers .............. ok");
+        AppendLog("> elevation token ......................... ADMIN");
+        AppendLog("> repair engine armed (gated) ............. ok");
+        AppendLog("[ ready ]  RUN SCAN to probe the machine.  >_");
     }
 }
