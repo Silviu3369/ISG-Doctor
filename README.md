@@ -9,6 +9,22 @@ repair module for the most common problems it detects.
 > seven gated repairs with one-click Auto-Fix, a live operation console, a
 > health gauge, HTML report export, and a `powercfg` battery report.
 
+## Download
+
+[![Latest release](https://img.shields.io/github/v/release/Silviu3369/ISG-Doctor?label=latest%20release)](https://github.com/Silviu3369/ISG-Doctor/releases/latest)
+
+### ⬇ [Download ISG-Doctor.exe](https://github.com/Silviu3369/ISG-Doctor/releases/latest/download/ISG-Doctor.exe)
+
+Single portable executable (~135 MB) — fully self-contained, **no .NET
+installation required**. Just download and run.
+
+- Windows 10/11 x64
+- Requires administrator — one UAC prompt at launch
+- The file is unsigned; if SmartScreen appears on first run, choose
+  **More info → Run anyway**
+
+All versions: [Releases page](https://github.com/Silviu3369/ISG-Doctor/releases).
+
 ## Features
 
 **Diagnostics (strictly read-only)** — each category is reported as
