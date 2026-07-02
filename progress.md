@@ -35,13 +35,17 @@ verified against the code before fixing (no guess-fixes).
 ### Verification
 - Build: **0 errors / 0 warnings** (Release, all 4 projects).
 - Tests: **19/19 passing** (15 domain + 4 new DISM-verdict regression tests).
-- Launch/stability/Event-Viewer/memory: **could not be run this session** —
-  Smart App Control rejected the freshly built unsigned hashes (v1.0.0-audit and
-  v1.0.1) at process creation. Yesterday's unsigned single-file build was allowed
-  and ran cleanly; SAC's ISG cloud verdict is per-hash and non-deterministic for
-  new unsigned binaries. Retry the Desktop exe later (verdicts typically clear
-  once the cloud has seen the hash); runtime steps remain **honestly unverified**
-  for this exact binary until it launches.
+- Launch/stability/Event-Viewer/memory: **initially blocked** — Smart App Control
+  rejected the fresh single-file hashes at process creation, while (same day) it
+  ALLOWED the freshly built framework-dependent `bin\Release` output. SAC's ISG
+  cloud verdict is per-file-hash and non-deterministic; there is no build-shape
+  rule. The allowed bytes were preserved to `Desktop\ISG-Doctor-App\` (+ shortcut)
+  so rebuilds can't overwrite the known-good binary.
+- **Runtime verification completed later the same day** on the audited build,
+  launched by the user (agent-context launches stay SAC-blocked):
+  60s watch — alive + responding at every sample; RAM 134 MB idle → 169 MB under
+  activity, then flat (no creep); **0 crash events** in the Application log since
+  launch; app `errors.log` clean. Definition-of-done met.
 
 ### Deferred (recorded, not hidden)
 - Brushes created per-binding-read are not frozen (micro).
