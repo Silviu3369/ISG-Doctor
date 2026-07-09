@@ -9,11 +9,11 @@ namespace ISGDoctor.Core.Models;
 public static class RepairIds
 {
     public const string DismRestoreHealth = "dism-restorehealth";
-    public const string SfcScanNow        = "sfc-scannow";
-    public const string ComponentCleanup  = "component-cleanup";
-    public const string ClearTemp         = "clear-temp";
-    public const string FlushDns          = "flush-dns";
-    public const string ResetWinsock      = "reset-winsock";
-    public const string ResetUpdateCache  = "reset-update-cache";
-    public const string OptimizeDrives    = "optimize-drives";
+    public const string SfcScanNow = "sfc-scannow";
+    public const string ComponentCleanup = "component-cleanup";
+    public const string ClearTemp = "clear-temp";
+    public const string FlushDns = "flush-dns";
+    public const string ResetWinsock = "reset-winsock";
+    public const string ResetUpdateCache = "reset-update-cache";
+    public const string OptimizeDrives = "optimize-drives";
 }

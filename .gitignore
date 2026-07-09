@@ -9,6 +9,7 @@ _ReSharper*/
 artifacts/
 publish/
 *.binlog
+build-log.txt
 
 ## Rider
 .idea/

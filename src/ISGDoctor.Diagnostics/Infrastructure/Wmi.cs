@@ -113,14 +113,22 @@ internal static class Wmi
     }
 
     /// <summary>
-    /// True if Windows has a reboot queued (CBS, Windows Update, or pending file
-    /// renames). DISM online-servicing operations won't finalise — and can hang —
-    /// while this is true, so checks/repairs use it to defer instead of stalling.
+    /// True if a Windows UPDATE genuinely awaits a restart (CBS servicing or
+    /// Windows Update). This is the signal that blocks/hangs DISM online servicing,
+    /// so repairs gate on it. Deliberately EXCLUDES PendingFileRenameOperations:
+    /// that key is perpetual noise — Office ClickToRun and installers re-queue
+    /// file cleanups after every background update, so treating it as "restart
+    /// required" produces a warning that never goes away no matter how often the
+    /// user reboots (observed on this project's own machine).
     /// </summary>
-    public static bool IsRebootPending() =>
+    public static bool IsUpdateRebootPending() =>
         RegSubKeyExists(HKLM, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing", "RebootPending")
-     || RegSubKeyExists(HKLM, @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update", "RebootRequired")
-     || RegMultiStringHasValue(HKLM, @"SYSTEM\CurrentControlSet\Control\Session Manager", "PendingFileRenameOperations");
+     || RegSubKeyExists(HKLM, @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update", "RebootRequired");
+
+    /// <summary>Informational only: file rename/delete operations queued for the
+    /// next boot (installer/Office cleanup). Not a reason to warn or block DISM.</summary>
+    public static bool HasPendingFileRenames() =>
+        RegMultiStringHasValue(HKLM, @"SYSTEM\CurrentControlSet\Control\Session Manager", "PendingFileRenameOperations");
 
     /// <summary>True if a REG_MULTI_SZ value exists and holds at least one non-empty entry.</summary>
     public static bool RegMultiStringHasValue(uint hive, string subKey, string valueName)

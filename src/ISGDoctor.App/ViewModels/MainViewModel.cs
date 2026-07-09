@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using ISGDoctor.App.Services;
 using ISGDoctor.Core.Abstractions;
@@ -30,6 +31,7 @@ public sealed class MainViewModel : ObservableObject
 
     private CancellationTokenSource? _cts;        // scan
     private CancellationTokenSource? _repairCts;  // active repair
+    private CancellationTokenSource? _reportCts;  // battery report
 
     /// <summary>Set by the window: shows a confirm dialog, returns true to proceed.</summary>
     public Func<string, string, bool>? ConfirmHandler { get; set; }
@@ -117,7 +119,14 @@ public sealed class MainViewModel : ObservableObject
         private set { if (SetProperty(ref _isRepairBusy, value)) BusyChanged(); }
     }
 
-    public bool IsBusy => IsRunning || IsRepairBusy;
+    private bool _isReporting;
+    public bool IsReporting
+    {
+        get => _isReporting;
+        private set { if (SetProperty(ref _isReporting, value)) BusyChanged(); }
+    }
+
+    public bool IsBusy => IsRunning || IsRepairBusy || IsReporting;
 
     private void BusyChanged()
     {
@@ -128,12 +137,19 @@ public sealed class MainViewModel : ObservableObject
         ExportCommand.RaiseCanExecuteChanged();
         BatteryReportCommand.RaiseCanExecuteChanged();
         foreach (var r in Repairs) r.RunCommand.RaiseCanExecuteChanged();
+        CommandManager.InvalidateRequerySuggested();
     }
 
     private double _progress;
     public double Progress { get => _progress; private set => SetProperty(ref _progress, value); }
 
-    public string StatusText => IsRunning ? "SCANNING..." : IsRepairBusy ? "REPAIRING..." : "IDLE";
+    public string StatusText => IsRunning ? "SCANNING..."
+        : IsRepairBusy ? "REPAIRING..."
+        : IsReporting ? "GENERATING REPORT..."
+        : "IDLE";
+
+    public string AppVersion => GetType().Assembly.GetName().Version?.ToString(3) ?? "unknown";
+    public string AboutVersionText => $"system diagnostics & repair console  ·  v{AppVersion}";
 
     // ----- health gauge -----
     private bool _hasScore;
@@ -409,6 +425,8 @@ public sealed class MainViewModel : ObservableObject
     // ============================ BATTERY REPORT ============================
     private async Task BatteryReportAsync()
     {
+        IsReporting = true;
+        _reportCts = new CancellationTokenSource();
         try
         {
             var dir = Path.Combine(
@@ -419,7 +437,15 @@ public sealed class MainViewModel : ObservableObject
 
             AppendLog("=== Generating battery report (powercfg /batteryreport) ===");
             var onLog = new Progress<string>(l => AppendLog(l));
-            await _proc.RunAsync("powercfg.exe", $"/batteryreport /output \"{path}\"", onLog, CancellationToken.None);
+            var result = await _proc.RunAsync(
+                "powercfg.exe", $"/batteryreport /output \"{path}\"", onLog, _reportCts.Token,
+                null, timeoutMs: 30000).ConfigureAwait(false);
+
+            if (result.ExitCode == -2)
+            {
+                AppendLog("=== Battery report timed out ===");
+                return;
+            }
 
             if (File.Exists(path))
             {
@@ -431,9 +457,19 @@ public sealed class MainViewModel : ObservableObject
                 AppendLog("=== No battery report produced (desktop system, or no battery) ===");
             }
         }
+        catch (OperationCanceledException)
+        {
+            AppendLog("=== Battery report cancelled ===");
+        }
         catch (Exception ex)
         {
             AppendLog($"=== Battery report failed: {ex.Message} ===");
+        }
+        finally
+        {
+            _reportCts?.Dispose();
+            _reportCts = null;
+            IsReporting = false;
         }
     }
 
@@ -453,11 +489,12 @@ public sealed class MainViewModel : ObservableObject
     {
         try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
         try { _repairCts?.Cancel(); } catch (ObjectDisposedException) { }
+        try { _reportCts?.Cancel(); } catch (ObjectDisposedException) { }
     }
 
     private void PrintBanner()
     {
-        AppendLog("ISG//DOCTOR  ::  system diagnostics & repair console   v1.0");
+        AppendLog($"ISG//DOCTOR  ::  system diagnostics & repair console   v{AppVersion}");
         AppendLog("------------------------------------------------------------");
         AppendLog("> booting diagnostic subsystems ............ ok");
         AppendLog("> loading WMI / CIM providers .............. ok");

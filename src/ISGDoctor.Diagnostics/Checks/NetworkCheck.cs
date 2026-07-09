@@ -1,13 +1,16 @@
+using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using ISGDoctor.Core.Abstractions;
+using ISGDoctor.Core.Diagnostics;
 using ISGDoctor.Core.Models;
 
 namespace ISGDoctor.Diagnostics.Checks;
 
 /// <summary>
-/// Connectivity probe: adapters up, raw internet reachable (ping a literal IP so
-/// DNS is not involved), and DNS resolution. By separating the two it can tell
-/// "no internet" from "DNS broken" and recommend the matching repair.
+/// Connectivity probe: usable adapters, a direct external TCP connection, and DNS
+/// resolution. A failed connection to one public endpoint is reported as
+/// inconclusive, not as proof that the local network stack needs resetting.
 /// </summary>
 public sealed class NetworkCheck : IDiagnosticCheck
 {
@@ -18,69 +21,81 @@ public sealed class NetworkCheck : IDiagnosticCheck
     {
         var items = new List<CheckItem>();
         var worst = CheckStatus.Ok;
-        var recommend = new List<string>();
+        var hasUsableAdapter = false;
 
-        // active adapters (real connections only — not WFP/QoS filter pseudo-adapters)
+        // Active adapters: real connections only, not WFP/QoS filter pseudo-adapters.
         try
         {
             var up = NetworkInterface.GetAllNetworkInterfaces()
                 .Where(IsRealAdapter)
                 .ToList();
-            items.Add(new("Active adapters",
-                up.Count == 0 ? "None" : string.Join(", ", up.Select(n => n.Name).Take(3)),
-                up.Count == 0 ? CheckStatus.Problem : CheckStatus.Ok));
-            if (up.Count == 0) worst = CheckStatus.Problem;
+            hasUsableAdapter = up.Count > 0;
+            items.Add(new CheckItem(
+                "Active adapters",
+                hasUsableAdapter ? string.Join(", ", up.Select(n => n.Name).Take(3)) : "None",
+                hasUsableAdapter ? CheckStatus.Ok : CheckStatus.Problem));
+            if (!hasUsableAdapter) worst = CheckStatus.Problem;
         }
-        catch (Exception ex) { log.Report($"    adapter enum failed: {ex.Message}"); }
-
-        // internet reachability (literal IP — no DNS)
-        bool inet = false;
-        try
+        catch (Exception ex)
         {
-            using var ping = new Ping();
-            var reply = await ping.SendPingAsync("1.1.1.1", 2000).ConfigureAwait(false);
-            inet = reply.Status == IPStatus.Success;
-            items.Add(new("Internet (1.1.1.1)",
-                inet ? $"Reachable ({reply.RoundtripTime} ms)" : "Unreachable",
-                inet ? CheckStatus.Ok : CheckStatus.Problem));
-            if (!inet)
+            log.Report($"    adapter enum failed: {ex.Message}");
+        }
+
+        // TCP avoids ICMP-specific false positives. Its failure remains
+        // inconclusive because corporate networks and VPNs can block one endpoint.
+        var externalConnectivityConfirmed = false;
+        if (hasUsableAdapter)
+        {
+            try
             {
-                worst = CheckStatus.Problem;
-                recommend.Add(RepairIds.ResetWinsock);
-                recommend.Add(RepairIds.FlushDns);
+                externalConnectivityConfirmed = await CanReachExternalTcpAsync(ct).ConfigureAwait(false);
+                items.Add(new CheckItem(
+                    "External TCP probe",
+                    externalConnectivityConfirmed ? "Reachable" : "Could not confirm (endpoint may be blocked)",
+                    externalConnectivityConfirmed ? CheckStatus.Ok : CheckStatus.Info));
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                log.Report($"    external TCP probe failed: {ex.Message}");
+                items.Add(new CheckItem("External TCP probe", "Unavailable", CheckStatus.Info));
             }
         }
-        catch (Exception ex) { log.Report($"    ping failed: {ex.Message}"); }
 
-        // DNS resolution
+        var dnsOk = false;
         try
         {
             ct.ThrowIfCancellationRequested();
-            var dnsOk = false;
-            var resolve = System.Net.Dns.GetHostAddressesAsync("www.microsoft.com");
+            var resolve = Dns.GetHostAddressesAsync("www.microsoft.com");
             if (await Task.WhenAny(resolve, Task.Delay(3000, ct)).ConfigureAwait(false) == resolve)
             {
                 try { dnsOk = (await resolve.ConfigureAwait(false)).Length > 0; }
-                catch { dnsOk = false; } // resolution failed — observed, not just inferred
+                catch { dnsOk = false; }
             }
             else
             {
-                // Timed out: if the lookup later faults, observe it so it never
-                // surfaces as an UnobservedTaskException.
+                // Observe a later DNS fault so it cannot become unobserved.
                 _ = resolve.ContinueWith(t => _ = t.Exception,
                     TaskContinuationOptions.OnlyOnFaulted);
             }
 
-            items.Add(new("DNS resolution", dnsOk ? "OK" : "Failed",
-                dnsOk ? CheckStatus.Ok : CheckStatus.Warning));
-            if (!dnsOk)
-            {
-                if (worst < CheckStatus.Warning) worst = CheckStatus.Warning;
-                if (!recommend.Contains(RepairIds.FlushDns)) recommend.Add(RepairIds.FlushDns);
-            }
+            ct.ThrowIfCancellationRequested();
+            var dnsStatus = dnsOk
+                ? CheckStatus.Ok
+                : externalConnectivityConfirmed ? CheckStatus.Warning : CheckStatus.Info;
+            items.Add(new CheckItem("DNS resolution", dnsOk ? "OK" : "Failed", dnsStatus));
+            if (dnsStatus == CheckStatus.Warning && worst < CheckStatus.Warning)
+                worst = CheckStatus.Warning;
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { log.Report($"    DNS test failed: {ex.Message}"); }
+        catch (Exception ex)
+        {
+            log.Report($"    DNS test failed: {ex.Message}");
+            items.Add(new CheckItem("DNS resolution", "Unavailable", CheckStatus.Info));
+        }
+
+        var recommendedRepairs = NetworkRepairPolicy.GetRecommendedRepairs(
+            externalConnectivityConfirmed, dnsOk);
 
         return new CheckResult
         {
@@ -88,17 +103,38 @@ public sealed class NetworkCheck : IDiagnosticCheck
             Status = worst,
             Summary = worst switch
             {
-                CheckStatus.Problem => "No internet connectivity.",
-                CheckStatus.Warning => "Connected, but DNS is flaky.",
-                _ => "Network is healthy."
+                CheckStatus.Problem => "No usable network adapter detected.",
+                CheckStatus.Warning => "External connectivity works, but DNS needs attention.",
+                _ when externalConnectivityConfirmed && dnsOk => "Network is healthy.",
+                _ => "Network detected; external reachability could not be confirmed."
             },
             Items = items,
-            RecommendedRepairs = recommend
+            RecommendedRepairs = recommendedRepairs
         };
     }
 
-    /// <summary>A real, usable connection — has a default gateway or a routable IP,
-    /// and isn't one of Windows' WFP/QoS filter pseudo-adapters that report "Up".</summary>
+    private static async Task<bool> CanReachExternalTcpAsync(CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        using var client = new TcpClient();
+        try
+        {
+            await client.ConnectAsync(IPAddress.Parse("1.1.1.1"), 443, timeout.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>A real, usable connection: it has a default gateway or a routable
+    /// IP and is not one of Windows' WFP/QoS filter pseudo-adapters.</summary>
     private static bool IsRealAdapter(NetworkInterface n)
     {
         if (n.OperationalStatus != OperationalStatus.Up) return false;
@@ -106,17 +142,17 @@ public sealed class NetworkCheck : IDiagnosticCheck
 
         var label = $"{n.Name} {n.Description}";
         if (label.Contains("Filter", StringComparison.OrdinalIgnoreCase)
-         || label.Contains("QoS", StringComparison.OrdinalIgnoreCase)
-         || label.Contains("WFP", StringComparison.OrdinalIgnoreCase)
-         || label.Contains("Miniport", StringComparison.OrdinalIgnoreCase))
+            || label.Contains("QoS", StringComparison.OrdinalIgnoreCase)
+            || label.Contains("WFP", StringComparison.OrdinalIgnoreCase)
+            || label.Contains("Miniport", StringComparison.OrdinalIgnoreCase))
             return false;
 
         try
         {
             var p = n.GetIPProperties();
-            bool gateway = p.GatewayAddresses.Any(g => g.Address is { } a && !a.ToString().StartsWith("0."));
-            bool routableIp = p.UnicastAddresses.Any(u =>
-                u.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+            var gateway = p.GatewayAddresses.Any(g => g.Address is { } a && !a.ToString().StartsWith("0."));
+            var routableIp = p.UnicastAddresses.Any(u =>
+                u.Address.AddressFamily == AddressFamily.InterNetwork
                 && !u.Address.ToString().StartsWith("169.254."));
             return gateway || routableIp;
         }

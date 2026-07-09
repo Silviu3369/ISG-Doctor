@@ -1,5 +1,50 @@
 # ISG-Doctor — progress log
 
+## 2026-07-08 (later) — v1.0.2: kill the "recommendation loop" bug class
+
+User report: ran WinSxS Cleanup successfully, re-scanned, and the same
+"Recommended" came right back. Audited every recommendation path for the class
+"fix succeeds but the recommendation can never clear". Two confirmed:
+
+1. **WinSxS sticky flag** — DISM's "Component Store Cleanup Recommended" stays
+   "Yes" right after a successful cleanup (probe on the machine: cleanup at
+   21:07, store shrunk 16.6→10.7 GB, 2 packages left in the 30-day
+   update-uninstall grace window, flag still Yes). The check now parses
+   "Number of Reclaimable Packages" and "Date of Last Cleanup" and only
+   recommends when a cleanup can actually reclaim something (no cleanup in the
+   last 30 days, or ≥10 reclaimable packages). Otherwise it reports
+   "Done recently — N package(s) held for update-uninstall safety" (Ok).
+   5 regression tests added.
+2. **Recycle Bin counted but never cleaned** — the Cleanup card counts the
+   Recycle Bin toward reclaimable space (it can dominate the total), but the
+   Clear Temp repair never emptied it, so the recommendation could persist
+   forever. Clear Temp now also empties the Recycle Bin
+   (SHEmptyRecycleBin, no extra confirmation UI — the repair itself is gated).
+
+Verified honest (no loop): disk low-space, network, and corruption
+recommendations all clear when their underlying condition clears.
+
+Verification: build 0 warnings; tests 24/24.
+
+## 2026-07-08 — v1.0.2: fix perpetual "pending reboot" false positive
+
+User report: the app kept saying "Pending reboot: Yes — restart to finish
+updates" even right after restarting. Verified on the machine: CBS
+`RebootPending` = absent, Windows Update `RebootRequired` = absent, but
+`PendingFileRenameOperations` was populated with Office ClickToRun update-folder
+and font cleanups — which Office re-queues after every background update, so the
+old detection (any of the three signals) warned forever and docked the health
+score no matter how often the user rebooted.
+
+Fix: split the signal. `Wmi.IsUpdateRebootPending()` (CBS + WU only) now drives
+the Windows-card warning and the DISM repair/analysis gates — PFRO never blocked
+DISM servicing anyway. PFRO is surfaced as an Info-only line ("File cleanup
+queued — installer housekeeping, harmless") with no score impact.
+
+Verification: build 0 warnings; tests 19/19; registry probe on the live machine
+confirms the new logic evaluates to "no update reboot pending" for exactly the
+state that previously produced the false warning.
+
 ## 2026-07-02 — v1.0.1: audit pass (serious verification)
 
 Cold-read audit of the whole codebase hunting real bugs; every finding was

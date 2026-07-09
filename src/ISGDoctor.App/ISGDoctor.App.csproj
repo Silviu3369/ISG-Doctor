@@ -12,9 +12,9 @@
     <RootNamespace>ISGDoctor.App</RootNamespace>
 
     <!-- Version + publisher metadata (shown in file properties and the UAC dialog) -->
-    <Version>1.0.1</Version>
-    <AssemblyVersion>1.0.1.0</AssemblyVersion>
-    <FileVersion>1.0.1.0</FileVersion>
+    <Version>1.0.3</Version>
+    <AssemblyVersion>1.0.3.0</AssemblyVersion>
+    <FileVersion>1.0.3.0</FileVersion>
     <Product>ISG-Doctor</Product>
     <Company>ISG</Company>
     <Authors>Ionel Silviu Ghimpau</Authors>

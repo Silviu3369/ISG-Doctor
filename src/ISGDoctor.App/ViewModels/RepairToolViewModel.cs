@@ -67,17 +67,17 @@ public sealed class RepairToolViewModel : ObservableObject
     public string StatusText => Status switch
     {
         RepairStatus.Running => "RUNNING",
-        RepairStatus.Done    => "DONE",
-        RepairStatus.Failed  => "FAILED",
-        _                    => IsRecommended ? "RECOMMENDED" : "READY"
+        RepairStatus.Done => "DONE",
+        RepairStatus.Failed => "FAILED",
+        _ => IsRecommended ? "RECOMMENDED" : "READY"
     };
 
     public Brush StatusBrush => new SolidColorBrush(Status switch
     {
         RepairStatus.Running => Color.FromRgb(0x38, 0xBD, 0xF8),
-        RepairStatus.Done    => Color.FromRgb(0x2E, 0xE6, 0xA6),
-        RepairStatus.Failed  => Color.FromRgb(0xFF, 0x5C, 0x5C),
-        _                    => IsRecommended ? Color.FromRgb(0xF5, 0xB5, 0x44) : Color.FromRgb(0x8A, 0xA3, 0x9B)
+        RepairStatus.Done => Color.FromRgb(0x2E, 0xE6, 0xA6),
+        RepairStatus.Failed => Color.FromRgb(0xFF, 0x5C, 0x5C),
+        _ => IsRecommended ? Color.FromRgb(0xF5, 0xB5, 0x44) : Color.FromRgb(0x8A, 0xA3, 0x9B)
     });
 
     /// <summary>Left edge accent — amber when this fix is recommended by the scan.</summary>

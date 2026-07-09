@@ -70,25 +70,36 @@ public sealed class ReportExporter
 
     private static string Glyph(CheckStatus s) => s switch
     {
-        CheckStatus.Ok => "OK", CheckStatus.Problem => "!!", CheckStatus.Warning => "!",
-        CheckStatus.Skipped => "--", _ => "i"
+        CheckStatus.Ok => "OK",
+        CheckStatus.Problem => "!!",
+        CheckStatus.Warning => "!",
+        CheckStatus.Skipped => "--",
+        _ => "i"
     };
 
     private static string StatusClass(CheckStatus s) => s switch
     {
-        CheckStatus.Ok => "ok", CheckStatus.Info => "info", CheckStatus.Warning => "warn",
-        CheckStatus.Problem => "crit", _ => ""
+        CheckStatus.Ok => "ok",
+        CheckStatus.Info => "info",
+        CheckStatus.Warning => "warn",
+        CheckStatus.Problem => "crit",
+        _ => ""
     };
 
     private static string StatusHex(CheckStatus s) => s switch
     {
-        CheckStatus.Ok => "#2EE6A6", CheckStatus.Info => "#38BDF8", CheckStatus.Warning => "#F5B544",
-        CheckStatus.Problem => "#FF5C5C", _ => "#7E948D"
+        CheckStatus.Ok => "#2EE6A6",
+        CheckStatus.Info => "#38BDF8",
+        CheckStatus.Warning => "#F5B544",
+        CheckStatus.Problem => "#FF5C5C",
+        _ => "#7E948D"
     };
 
     private static string ScoreClass(int score) => score switch
     {
-        >= 75 => "ok", >= 50 => "warn", _ => "crit"
+        >= 75 => "ok",
+        >= 50 => "warn",
+        _ => "crit"
     };
 
     private static string Esc(string s) => s

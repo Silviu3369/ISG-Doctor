@@ -29,9 +29,9 @@ public sealed class SfcScanNowRepair : IRepairAction
         var ok = r.ExitCode == 0;
         var summary =
             o.Contains("did not find any integrity violations") ? "No integrity violations found." :
-            o.Contains("successfully repaired")                 ? "Corrupt files were repaired." :
-            o.Contains("unable to fix")                         ? "Found problems it could not fix — run DISM RestoreHealth first." :
-            ok                                                  ? "Scan completed." :
+            o.Contains("successfully repaired") ? "Corrupt files were repaired." :
+            o.Contains("unable to fix") ? "Found problems it could not fix — run DISM RestoreHealth first." :
+            ok ? "Scan completed." :
                                                                   $"SFC exited {r.ExitCode}.";
         return new RepairResult { Action = Title, Succeeded = ok, Summary = summary, Output = r.Output };
     }

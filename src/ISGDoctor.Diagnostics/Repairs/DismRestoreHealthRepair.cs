@@ -20,7 +20,7 @@ public sealed class DismRestoreHealthRepair : IRepairAction
 
     public async Task<RepairResult> RunAsync(IProgress<string> log, CancellationToken ct)
     {
-        if (Wmi.IsRebootPending())
+        if (Wmi.IsUpdateRebootPending())
         {
             log.Report("    [!] reboot pending — DISM RestoreHealth deferred");
             return new RepairResult

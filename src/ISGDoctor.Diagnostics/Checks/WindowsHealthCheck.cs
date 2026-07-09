@@ -76,12 +76,17 @@ public sealed class WindowsHealthCheck : IDiagnosticCheck
         // --- pending reboot (registry, via StdRegProv) ---
         try
         {
-            bool pending = Wmi.IsRebootPending();
+            bool updatePending = Wmi.IsUpdateRebootPending();
 
             items.Add(new("Pending reboot",
-                pending ? "Yes — restart to finish updates" : "No",
-                pending ? CheckStatus.Warning : CheckStatus.Ok));
-            if (pending && worst < CheckStatus.Warning) worst = CheckStatus.Warning;
+                updatePending ? "Yes — restart to finish updates" : "No",
+                updatePending ? CheckStatus.Warning : CheckStatus.Ok));
+            if (updatePending && worst < CheckStatus.Warning) worst = CheckStatus.Warning;
+
+            // Info only: installers/Office queue file cleanups for the next boot
+            // almost permanently — never a reason to warn or tell the user to reboot.
+            if (!updatePending && Wmi.HasPendingFileRenames())
+                items.Add(new("File cleanup queued", "Yes (installer housekeeping — harmless)", CheckStatus.Info));
         }
         catch { /* best effort */ }
 

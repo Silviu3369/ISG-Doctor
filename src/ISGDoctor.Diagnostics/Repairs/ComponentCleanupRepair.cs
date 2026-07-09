@@ -20,7 +20,7 @@ public sealed class ComponentCleanupRepair : IRepairAction
 
     public async Task<RepairResult> RunAsync(IProgress<string> log, CancellationToken ct)
     {
-        if (Wmi.IsRebootPending())
+        if (Wmi.IsUpdateRebootPending())
         {
             log.Report("    [!] reboot pending — DISM cleanup deferred");
             return new RepairResult

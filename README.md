@@ -5,7 +5,7 @@ built with **WPF on .NET 10** (C#). It runs a suite of read-only system checks,
 computes an overall health score, and provides a separate, explicitly confirmed
 repair module for the most common problems it detects.
 
-> Status: **v1.0.1** — ten diagnostic checks with automatic problem detection,
+> Status: **v1.0.3** — ten diagnostic checks with automatic problem detection,
 > seven gated repairs with one-click Auto-Fix, a live operation console, a
 > health gauge, HTML report export, and a `powercfg` battery report.
 
@@ -74,12 +74,19 @@ Self-contained single file (no .NET installation required on the target
 machine):
 
 ```powershell
-dotnet publish src/ISGDoctor.App/ISGDoctor.App.csproj -c Release `
-  -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+dotnet publish src/ISGDoctor.App/ISGDoctor.App.csproj `
+  /p:PublishProfile=PortableWinX64
 ```
 
-Output: `src/ISGDoctor.App/bin/Release/net10.0-windows/win-x64/publish/ISG-Doctor.exe`
+Output: `publish/ISG-Doctor.exe`
+
+### Release requirements
+
+Before public distribution, sign the final executable with a trusted Authenticode
+certificate and verify that `Get-AuthenticodeSignature` reports `Valid`. Do not
+publish an unsigned administrator-level executable. The repository's CI verifies
+build, tests, formatting, and package vulnerabilities; signing requires the
+publisher's certificate and is intentionally kept outside source control.
 
 > **Note — Windows 11 Smart App Control.** On systems with Smart App Control
 > enabled, approval of an unsigned executable is decided per file hash by the

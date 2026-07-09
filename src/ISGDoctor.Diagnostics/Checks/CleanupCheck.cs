@@ -51,7 +51,7 @@ public sealed class CleanupCheck : IDiagnosticCheck
             // DISM servicing stalls indefinitely while a reboot is pending — don't even
             // try; tell the user to restart (this is also why a WinSxS repair wouldn't
             // take effect until they do).
-            if (Wmi.IsRebootPending())
+            if (Wmi.IsUpdateRebootPending())
             {
                 items.Add(new("  WinSxS analysis", "skipped — restart Windows first", CheckStatus.Info));
                 log.Report("    WinSxS analysis skipped — reboot pending");
@@ -80,11 +80,32 @@ public sealed class CleanupCheck : IDiagnosticCheck
                 if (sizeLine is not null) items.Add(new("  WinSxS size", sizeLine, CheckStatus.Info));
 
                 var rec = ExtractValue(r.Output, "Component Store Cleanup Recommended");
-                if (rec is not null && rec.Contains("Yes", StringComparison.OrdinalIgnoreCase))
+                bool dismSaysYes = rec is not null && rec.Contains("Yes", StringComparison.OrdinalIgnoreCase);
+
+                // DISM's "Recommended" flag is sticky: right after a successful
+                // StartComponentCleanup it can still say Yes, because the few
+                // remaining superseded packages sit in the 30-day update-uninstall
+                // grace window that cleanup deliberately cannot touch (measured on
+                // this project's machine: cleanup at 21:07, 2 packages left, flag
+                // still Yes). Parroting the flag makes the recommendation a loop
+                // the user can never clear — so only recommend when a cleanup can
+                // actually reclaim something: no recent cleanup, or a big backlog.
+                _ = int.TryParse(ExtractValue(r.Output, "Number of Reclaimable Packages"), out var reclaimablePkgs);
+                DateTime? lastCleanup = null;
+                if (DateTime.TryParse(ExtractValue(r.Output, "Date of Last Cleanup"), out var lc)) lastCleanup = lc;
+                bool cleanedRecently = lastCleanup is not null && (DateTime.Now - lastCleanup.Value).TotalDays < 30;
+
+                if (dismSaysYes && (!cleanedRecently || reclaimablePkgs >= 10))
                 {
                     items.Add(new("  WinSxS cleanup", "Recommended", CheckStatus.Warning));
                     if (worst < CheckStatus.Warning) worst = CheckStatus.Warning;
                     if (!recommend.Contains(RepairIds.ComponentCleanup)) recommend.Add(RepairIds.ComponentCleanup);
+                }
+                else if (dismSaysYes)
+                {
+                    items.Add(new("  WinSxS cleanup",
+                        $"Done recently ({lastCleanup:yyyy-MM-dd}) — {reclaimablePkgs} package(s) held for update-uninstall safety",
+                        CheckStatus.Ok));
                 }
                 else if (rec is not null)
                 {

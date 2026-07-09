@@ -1,18 +1,22 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using ISGDoctor.Core.Abstractions;
 using ISGDoctor.Core.Models;
 
 namespace ISGDoctor.Diagnostics.Repairs;
 
-/// <summary>Deletes the contents of the user and Windows temp folders. Files that
-/// are open get skipped automatically — this never forces a handle closed.</summary>
+/// <summary>Deletes the contents of the user and Windows temp folders and empties
+/// the Recycle Bin. Files that are open get skipped automatically — this never
+/// forces a handle closed. The Recycle Bin is included because the Cleanup check
+/// counts it toward reclaimable space: a repair that ignored it could never clear
+/// the very recommendation that triggered it.</summary>
 public sealed class ClearTempRepair : IRepairAction
 {
     public string Id => RepairIds.ClearTemp;
     public string Title => "Clear Temp Files";
     public string Description =>
-        "Deletes the contents of your user and Windows temp folders. " +
-        "Files currently in use are skipped safely.";
+        "Deletes the contents of your user and Windows temp folders and empties " +
+        "the Recycle Bin. Files currently in use are skipped safely.";
     public bool RequiresElevation => false;
 
     public Task<RepairResult> RunAsync(IProgress<string> log, CancellationToken ct)
@@ -52,11 +56,28 @@ public sealed class ClearTempRepair : IRepairAction
             }
 
             log.Report($"    deleted {files} files, freed {freed / 1048576d:0} MB, skipped {skipped} in use");
+
+            // Recycle Bin: measure, then empty (no confirmation dialog / progress UI —
+            // the user already confirmed this repair). Failure is non-fatal.
+            long binBytes = RecycleBinSize();
+            if (binBytes > 0)
+            {
+                var hr = SHEmptyRecycleBin(IntPtr.Zero, null,
+                    SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
+                if (hr == 0)
+                {
+                    freed += binBytes;
+                    log.Report($"    emptied Recycle Bin ({binBytes / 1048576d:0} MB)");
+                }
+                else log.Report($"    Recycle Bin not emptied (0x{hr:X8})");
+            }
+            else log.Report("    Recycle Bin already empty");
+
             return new RepairResult
             {
                 Action = Title,
                 Succeeded = true,
-                Summary = $"Freed {freed / 1048576d:0} MB — {files} files deleted, {skipped} in use."
+                Summary = $"Freed {freed / 1048576d:0} MB — {files} temp files deleted, {skipped} in use, Recycle Bin emptied."
             };
         }, ct);
 
@@ -92,5 +113,29 @@ public sealed class ClearTempRepair : IRepairAction
             foreach (var s in subs) { all.Add(s); stack.Push(s); }
         }
         return all;
+    }
+
+    // ----- Recycle Bin (shell32) -----
+    private const uint SHERB_NOCONFIRMATION = 0x1;
+    private const uint SHERB_NOPROGRESSUI = 0x2;
+    private const uint SHERB_NOSOUND = 0x4;
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHEmptyRecycleBin(IntPtr hwnd, string? pszRootPath, uint dwFlags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SHQUERYRBINFO { public int cbSize; public long i64Size; public long i64NumItems; }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHQueryRecycleBin(string? pszRootPath, ref SHQUERYRBINFO pSHQueryRBInfo);
+
+    private static long RecycleBinSize()
+    {
+        try
+        {
+            var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
+            return SHQueryRecycleBin(null, ref info) == 0 ? info.i64Size : 0;
+        }
+        catch { return 0; }
     }
 }

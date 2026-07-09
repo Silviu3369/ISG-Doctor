@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore ISG-Doctor.sln
+      - name: Verify formatting
+        run: dotnet format ISG-Doctor.sln --verify-no-changes --no-restore
+      - name: Build
+        run: dotnet build ISG-Doctor.sln -c Release --no-restore -warnaserror
+      - name: Test
+        run: dotnet test ISG-Doctor.sln -c Debug --no-restore
+      - name: Audit dependencies
+        run: dotnet list ISG-Doctor.sln package --vulnerable --include-transitive
+      - name: Verify portable publish
+        run: dotnet publish src/ISGDoctor.App/ISGDoctor.App.csproj /p:PublishProfile=PortableWinX64

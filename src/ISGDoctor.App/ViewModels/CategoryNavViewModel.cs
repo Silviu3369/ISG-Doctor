@@ -29,11 +29,11 @@ public sealed class CategoryNavViewModel : ObservableObject
 
     public Brush DotBrush => new SolidColorBrush(_status switch
     {
-        CheckStatus.Ok      => Color.FromRgb(0x2E, 0xE6, 0xA6),
+        CheckStatus.Ok => Color.FromRgb(0x2E, 0xE6, 0xA6),
         CheckStatus.Warning => Color.FromRgb(0xF5, 0xB5, 0x44),
         CheckStatus.Problem => Color.FromRgb(0xFF, 0x5C, 0x5C),
-        CheckStatus.Info    => Color.FromRgb(0x38, 0xBD, 0xF8),
+        CheckStatus.Info => Color.FromRgb(0x38, 0xBD, 0xF8),
         CheckStatus.Skipped => Color.FromRgb(0x7E, 0x94, 0x8D),
-        _                   => Color.FromRgb(0x2C, 0x40, 0x39)
+        _ => Color.FromRgb(0x2C, 0x40, 0x39)
     });
 }

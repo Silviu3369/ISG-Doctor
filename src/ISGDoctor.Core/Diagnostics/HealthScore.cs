@@ -32,6 +32,6 @@ public static class HealthScore
         >= 75 => "HEALTHY",
         >= 50 => "DEGRADED",
         >= 25 => "AT RISK",
-        _     => "CRITICAL"
+        _ => "CRITICAL"
     };
 }
