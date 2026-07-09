@@ -80,22 +80,8 @@ dotnet publish src/ISGDoctor.App/ISGDoctor.App.csproj `
 
 Output: `publish/ISG-Doctor.exe`
 
-### Release requirements
-
-Before public distribution, sign the final executable with a trusted Authenticode
-certificate and verify that `Get-AuthenticodeSignature` reports `Valid`. Do not
-publish an unsigned administrator-level executable. The repository's CI verifies
-build, tests, formatting, and package vulnerabilities; signing requires the
-publisher's certificate and is intentionally kept outside source control.
-
-> **Note — Windows 11 Smart App Control.** On systems with Smart App Control
-> enabled, approval of an unsigned executable is decided per file hash by the
-> Microsoft cloud and may initially be denied for a freshly built binary.
-> Do not sign the executable with a self-signed certificate — an untrusted
-> signature is rejected more aggressively than no signature. A certificate with
-> established reputation, or disabling Smart App Control, are the only
-> guaranteed paths; an unsigned build is typically accepted once the hash has
-> gained reputation.
+> **Note:** ISG-Doctor requests administrator rights because some diagnostics
+> and repair actions require them.
 
 ## Architecture
 
