@@ -1,126 +1,94 @@
-# ISG-Doctor
+# ISG Doctor
 
-A Windows PC **diagnostics and repair** desktop application for Windows 10/11,
-built with **WPF on .NET 10** (C#). It runs a suite of read-only system checks,
-computes an overall health score, and provides a separate, explicitly confirmed
-repair module for the most common problems it detects.
+**Windows diagnostics and repair for fast, informed PC support.**
 
-> Status: **v1.0.3** — ten diagnostic checks with automatic problem detection,
-> seven gated repairs with one-click Auto-Fix, a live operation console, a
-> health gauge, HTML report export, and a `powercfg` battery report.
+ISG Doctor gives technicians a clear view of a Windows machine before any repair is applied. Run one scan, review the health score and findings, then choose the recommended repair only when it makes sense.
 
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
+![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-30%20passing-2ea44f?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-0b7285?style=flat-square)
 
+---
 
-## Features
+## One console, ten checks, seven targeted repairs
 
-**Diagnostics (strictly read-only)** — each category is reported as
-`OK` / `WARN` / `PROBLEM` with details:
-
-| Category | What is checked |
+| Area | What ISG Doctor checks |
 |---|---|
-| System | model, CPU, RAM, BIOS, uptime |
-| Windows | component-store integrity (DISM CheckHealth), pending reboot, last installed update |
-| Disk | free space per volume, drive health, S.M.A.R.T. (temperature, wear, uncorrected errors) |
-| Performance | memory pressure, top processes, startup programs, stopped automatic services |
-| Security | Defender, firewall profiles, BitLocker, UAC, TPM |
-| Network | active adapters, internet reachability, DNS resolution |
-| Devices | devices reporting Device Manager error codes |
-| Battery | wear level (design vs. full-charge capacity) |
-| Event Log | error rate in the System and Application logs (7 days) |
-| Cleanup | temp folders, update cache, Recycle Bin, WinSxS analysis |
+| **System** | Model, processor, memory, BIOS and uptime |
+| **Windows** | Component-store health, pending restart and recent updates |
+| **Disk** | Free space, drive health and available S.M.A.R.T. data |
+| **Performance** | Memory pressure, active processes, startup apps and services |
+| **Security** | Microsoft Defender, firewall profiles, BitLocker, UAC and TPM |
+| **Network** | Active adapters, basic internet reachability and DNS resolution |
+| **Devices** | Device Manager error states |
+| **Battery** | Design capacity, full-charge capacity and wear level |
+| **Event Log** | System and Application error activity from the last seven days |
+| **Cleanup** | Temporary files, Windows Update cache, Recycle Bin and component-store analysis |
 
-**Repairs (write path — always confirmed)** — DISM RestoreHealth, SFC ScanNow,
-WinSxS component cleanup, temp-file cleanup, DNS cache flush, Winsock reset, and
-Windows Update cache reset. Each repair requires explicit confirmation, streams
-its output live to the console, and defers safely when a pending reboot would
-prevent DISM servicing from completing. Findings from a scan automatically flag
-the matching repairs, and **Auto-Fix** runs every recommended repair in order.
+When a finding has an appropriate action, ISG Doctor can recommend one of these repairs: DISM RestoreHealth, SFC ScanNow, component cleanup, temporary-file cleanup, DNS flush, Winsock reset, or Windows Update cache reset.
 
-The diagnostic (read) and repair (write) paths are architecturally separated —
-a scan can never modify the system.
+## Designed for controlled recovery
+
+- Diagnostics are read-only. A scan never changes the machine.
+- Repairs are shown separately, describe their effect, and require confirmation.
+- The operation console streams progress while a scan or repair runs.
+- A single health score makes the outcome easy to triage and hand off.
+- HTML scan reports and detailed battery reports are available directly from the app.
+
+## Get started
+
+The current packaged build is available on this repository's **Releases** page.
+
+1. Download and extract the **self-contained** package.
+2. Open the extracted folder and run `ISG-Doctor.exe`.
+3. Approve the Windows administrator prompt.
+4. Select **RUN SCAN**, review the findings, then open **REPAIR** only if an action is recommended.
+
+The self-contained package includes the application, [Quick Start](QUICKSTART.md), [User Guide](USER_GUIDE.md), and license. It does not require a separate .NET installation.
+
+## Typical support workflow
+
+1. Run a scan and use the health score to assess the workstation.
+2. Review each diagnostic card for the exact condition behind a warning or problem.
+3. In **REPAIR**, run an individual action or use **AUTO-FIX** for the recommended set.
+4. Run the scan again to verify the outcome.
+5. Select **EXPORT** to create an HTML handoff report.
+
+See [QUICKSTART.md](QUICKSTART.md) for the short operational guide and [USER_GUIDE.md](USER_GUIDE.md) for the full reference.
 
 ## Requirements
 
-- Windows 10 (version 2004 or later) or Windows 11
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (to build);
-  the published self-contained executable has no runtime prerequisite
-- Administrator rights at run time — the application manifest requests
-  elevation because SFC, DISM, BitLocker, and battery data require it
-  (one UAC prompt at launch)
+- Windows 10 version 2004 or later, or Windows 11
+- Administrator approval at launch; some Windows diagnostics and repair actions need it
+- .NET 10 SDK only when building from source
 
 ## Build from source
 
 ```powershell
-# 1. Clone
 git clone https://github.com/Silviu3369/ISG-Doctor.git
 cd ISG-Doctor
-
-# 2. Build (Release)
 dotnet build ISG-Doctor.sln -c Release
-
-# 3. Run the tests
-dotnet test
-
-# 4. Run the app (triggers a UAC elevation prompt)
+dotnet test ISG-Doctor.sln -c Debug
 dotnet run --project src/ISGDoctor.App/ISGDoctor.App.csproj -c Release
 ```
 
-Alternatively, open `ISG-Doctor.sln` in Visual Studio 2022 (17.12 or later,
-with the ".NET desktop development" workload) and press **F5**.
-
-### Publish a distributable executable
-
-Self-contained single file (no .NET installation required on the target
-machine):
+To create the versioned self-contained release package:
 
 ```powershell
-dotnet publish src/ISGDoctor.App/ISGDoctor.App.csproj `
-  /p:PublishProfile=PortableWinX64
+.\build-release.ps1
 ```
 
-Output: `publish/ISG-Doctor.exe`
+The script places `ISG-Doctor-<version>-selfcontained.zip` in `publish`. Use `-Portable` only when the target machine already has the matching .NET runtime installed.
 
-> **Note:** ISG-Doctor requests administrator rights because some diagnostics
-> and repair actions require them.
+## Technology
 
-## Architecture
+WPF on .NET 10, C#, MVVM, dependency injection, WMI/CIM, and native Windows tools including DISM, SFC, `netsh`, and `powercfg`.
 
-Layered solution — MVVM with dependency injection, fully asynchronous and
-cancellable:
+## Local data and network checks
 
-```
-src/
-  ISGDoctor.Core/          Pure domain: models, abstractions, scan runner,
-                           health score. No UI or I/O dependencies.
-  ISGDoctor.Diagnostics/   Data access: WMI/CIM queries, registry reads, and a
-                           process runner for dism/sfc/netsh/powercfg.
-                           One class per check and per repair.
-  ISGDoctor.App/           WPF UI: DI composition, view models, theming.
-  ISGDoctor.Core.Tests/    xUnit tests (domain logic + DISM verdict parsing).
-```
-
-Design principles:
-
-- The read path (`IDiagnosticCheck`) and the write path (`IRepairAction`) are
-  separate contracts; they meet only through shared repair identifiers.
-- Every check returns a degraded result instead of throwing, so one failing
-  check never aborts a scan.
-- Every long operation honors a `CancellationToken`, and external tools run
-  under a timeout so a hung process cannot stall a scan.
-- Results and log lines stream to the UI as they are produced.
-
-See [progress.md](progress.md) for the change log and verification records.
-
-## Roadmap
-
-- [ ] PDF report export
-- [ ] Scan history (per user, under `%LocalAppData%`)
-- [ ] Code signing with an established certificate
-
-## Author
-
-**Ionel Silviu Ghimpău** — ISG
+ISG Doctor saves generated reports and error logs under `%LocalAppData%\ISG-Doctor`. The network diagnostic performs basic reachability and DNS checks so it can report the machine's current connection state. It does not make repairs during a scan.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
